@@ -1,25 +1,31 @@
 export const runtime = 'nodejs';
 
 import { NextResponse } from 'next/server';
-import chromium from '@sparticuz/chromium';
-import puppeteer from 'puppeteer-core';
+import puppeteer from 'puppeteer';
 
 export async function GET(req, { params }) {
   const { id } = await params;
+  let browser = null;
 
   try {
     const urlObj = new URL(req.url);
-    const base =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      `${urlObj.protocol}//${urlObj.host}`;
-
+    
+    // Always use HTTP for localhost when generating PDFs
+    const base = 'http://localhost:3000';
     const targetUrl = `${base}/formato/print/${id}`;
+    console.log('Generating PDF for URL:', targetUrl);
 
-    const browser = await puppeteer.launch({
-      args: [...chromium.args, '--no-sandbox', '--disable-setuid-sandbox'],
-      defaultViewport: chromium.defaultViewport,
-      executablePath: await chromium.executablePath(),
-      headless: chromium.headless,
+    browser = await puppeteer.launch({
+      headless: "new",
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-gpu',
+        '--disable-dev-shm-usage',
+        '--ignore-certificate-errors',
+        '--allow-insecure-localhost'
+      ],
+      ignoreHTTPSErrors: true
     });
 
     const page = await browser.newPage();
@@ -27,8 +33,32 @@ export async function GET(req, { params }) {
     // Sube un pelín el viewport si lo necesitas
     await page.setViewport({ width: 1280, height: 1800, deviceScaleFactor: 1 });
 
-    // Si necesitas cookies/sesión, puedes inyectarlas aquí con page.setCookie(...)
-    await page.goto(targetUrl, { waitUntil: 'networkidle0', timeout: 90_000 });
+    // Copy any cookies from the request to the puppeteer page
+    const cookies = req.headers.get('cookie');
+    if (cookies) {
+      try {
+        const parsedCookies = cookies.split(';').map(cookie => {
+          const [name, ...rest] = cookie.trim().split('=');
+          return {
+            name: name,
+            value: rest.join('='),
+            domain: 'localhost',
+            path: '/',
+            secure: false // Allow cookies on HTTP
+          };
+        });
+        await page.setCookie(...parsedCookies);
+        console.log('Cookies set successfully');
+      } catch (cookieError) {
+        console.error('Error setting cookies:', cookieError);
+      }
+    }
+
+    console.log('Navigating to page with URL:', targetUrl);
+    await page.goto(targetUrl, { 
+      waitUntil: 'networkidle0', 
+      timeout: 90_000 
+    });
 
     // Espera a que las fuentes y las imágenes terminen
     await page.evaluateHandle('document.fonts.ready');
@@ -51,8 +81,23 @@ export async function GET(req, { params }) {
         'Cache-Control': 'no-store',
       },
     });
-  } catch (err) {
-    console.error('PDF error:', err);
-    return NextResponse.json({ error: 'Error generando PDF' }, { status: 500 });
+  } catch (error) {
+    console.error('PDF error:', error);
+    
+    // Ensure browser is closed in case of error
+    try {
+      if (browser) await browser.close();
+    } catch (closeError) {
+      console.error('Error closing browser:', closeError);
+    }
+
+    return NextResponse.json(
+      {
+        error: 'Error al generar el PDF',
+        details: error.message,
+        stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
+      },
+      { status: 500 }
+    );
   }
 }

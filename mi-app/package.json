@@ -12,11 +12,9 @@
   "dependencies": {
     "@headlessui/react": "^2.2.7",
     "@heroicons/react": "^2.2.0",
-    "@prisma/client": "^6.14.0",
-    "@sparticuz/chromium": "^138.0.2",
     "lucide-react": "^0.541.0",
     "next": "15.4.3",
-    "puppeteer-core": "^24.17.0",
+    "puppeteer": "^21.5.0",
     "react": "19.1.0",
     "react-datepicker": "^8.7.0",
     "react-dom": "19.1.0",
@@ -24,10 +22,11 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@prisma/client": "^6.18.0",
     "@tailwindcss/postcss": "^4",
     "eslint": "^9",
     "eslint-config-next": "15.4.3",
-    "prisma": "^6.14.0",
+    "prisma": "^6.18.0",
     "tailwindcss": "^4"
   }
 }
